@@ -412,7 +412,8 @@ kbd{font:12px ui-monospace,Menlo,Consolas,monospace;background:var(--kbg);border
     <div class="tool">
       <h3>Fake incoming call</h3>
       <div class="trow">
-        <label class="col">Caller<input type="text" id="fkName" list="fkNames" maxlength="22" autocomplete="off"></label>
+        <label class="col">Caller<select id="fkWho" aria-label="Choose a caller"></select></label>
+        <label class="col">Or type a name<input type="text" id="fkName" list="fkNames" maxlength="22" autocomplete="off"></label>
         <datalist id="fkNames"></datalist>
         <label class="col">Ring in<select id="fkDelay">
           <option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option>
@@ -421,7 +422,8 @@ kbd{font:12px ui-monospace,Menlo,Consolas,monospace;background:var(--kbg);border
         </select></label>
       </div>
       <label><input type="checkbox" id="fkSpeak"> Caller speaks when I answer</label>
-      <div class="trow" style="margin-top:8px"><input type="text" id="fkLine" maxlength="140" aria-label="What the caller says" autocomplete="off"></div>
+      <div class="trow" style="margin-top:8px"><select id="fkSay" aria-label="Choose what the caller says" style="flex:1;min-width:150px"></select></div>
+      <div class="trow"><input type="text" id="fkLine" maxlength="500" aria-label="What the caller says" autocomplete="off"></div>
       <div class="trow"><button type="button" id="fkGo">Start fake call</button><button type="button" id="fkCancel" hidden>Cancel</button><span id="fkStat"></span></div>
       <p class="tnote">Keep this page open with the screen on: it asks your phone to stay awake, but a locked phone can't ring. From the keypad: <kbd>*55*30#</kbd> + CALL rings in 30 seconds, <kbd>*66#</kbd> + CALL cancels. Answer with CALL or the green button, decline with END.</p>
     </div>
@@ -1076,12 +1078,12 @@ const prefGet=(k,d)=>{ try{ const v=localStorage.getItem(k); return v==null?d:v;
 const prefSet=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
 S.ring = tuneById(prefGet('brick-ring','classic')).id;
 S.model = 'brick'; S.callName = null; S.fakeAt = 0;
-S.fake = {name:'MOM', secs:30, speak:false, line:"Hi, it's me. Something came up and I need you to come right away."};
+S.fake = {name:'MOM', secs:30, speak:false, line:"Hi, it's me. I was just sitting here thinking of you and it made me smile, so I wanted to call and hear your voice. I hope your day is going wonderfully, and I can't wait to catch up with you properly very soon."};
 try{ const f=JSON.parse(prefGet('brick-fake','{}')); if (f && typeof f==='object'){
   if (typeof f.name==='string') S.fake.name=f.name.slice(0,22);
   if (+f.secs>0) S.fake.secs=+f.secs;
   S.fake.speak=!!f.speak;
-  if (typeof f.line==='string') S.fake.line=f.line.slice(0,140);
+  if (typeof f.line==='string') S.fake.line=f.line.slice(0,500);
 }}catch(e){}
 const saveFake=()=>prefSet('brick-fake', JSON.stringify(S.fake));
 
@@ -1232,12 +1234,34 @@ function refreshTools(){ syncTools(); }
   TUNES.forEach(t=>{ const o=document.createElement('option'); o.value=t.id; o.textContent=t.name; rs.appendChild(o); });
   rs.addEventListener('change',()=>{ S.ring=rs.value; prefSet('brick-ring',S.ring); const b=$('#ringPlay'); b.dataset.on=''; tuneCut(); previewTune(); });
   $('#ringPlay').addEventListener('click',previewTune);
-  const nm=$('#fkName'), dl=$('#fkDelay'), sp=$('#fkSpeak'), ln=$('#fkLine');
+  const nm=$('#fkName'), dl=$('#fkDelay'), sp=$('#fkSpeak'), ln=$('#fkLine'), who=$('#fkWho'), say=$('#fkSay');
+  const WHO=['Mom','Dad','Wife','Husband','Girlfriend','Boyfriend','Sister','Brother','Grandma','Grandpa','Best friend','Work','Office','School','Babysitter','Neighbor','Delivery','Unknown','Cousin','Uncle','Aunt','Godmother','Old friend','Teammate','Favorite person'];
+  const SAY=[
+    ["Thinking of you","Hi, it's me. I was just sitting here thinking of you and it made me smile, so I wanted to call and hear your voice. I hope your day is going wonderfully, and I can't wait to catch up with you properly very soon."],
+    ["Good news","Hey, I have some really great news and I couldn't wait to share it with you. Everything is working out better than I ever hoped, and you are the first person I wanted to tell. Call me back when you have a minute and I'll tell you everything."],
+    ["Miss you","Hi, I just wanted you to know how much I miss you. It feels like it has been far too long since we spent real time together. Let's plan something lovely very soon, because I would love to see you and give you a big hug."],
+    ["Dinner is ready","Hi, dinner is ready and it smells absolutely amazing. We have set the table, everyone is in a good mood, and we saved the best seat for you. Come over whenever you can, we are all looking forward to seeing you."],
+    ["Surprise for you","Hello, I have a little surprise waiting for you, and I promise you are going to love it. I have been looking forward to this for days. Come by when you are free and I will show you, it is going to make your day."],
+    ["You did great","Hi, I just wanted to tell you that you did an amazing job. I have seen how hard you have worked, and I am really proud of you. You should be proud of yourself too, because you truly deserve all the good things coming your way."],
+    ["Let's celebrate","Hey, let's celebrate tonight! There is so much to be happy about, and I think we deserve a lovely evening together. I will bring the cake and the music, and you just bring your smile. It is going to be a wonderful night."],
+    ["Coffee together","Hi, are you free for a coffee this week? My treat, of course. I would love to sit down somewhere cosy, catch up on everything, and share a few good laughs together. Just tell me the day and the time and I will be there."],
+    ["Thank you","Hello, I just wanted to say thank you for everything you do. You are always so kind and thoughtful, and you make life better for the people around you. I really appreciate you, and I hope you know how much you mean to me."],
+    ["Beautiful day","Hi, it is such a beautiful day outside, with warm sunshine and a gentle breeze. It would be a shame to waste it indoors. Let's go for a long walk together, maybe stop for an ice cream, and simply enjoy the moment."],
+    ["Come and visit","Hello, we would love to have you over this weekend. We will cook something delicious, put on some nice music, and spend a relaxed day together with no rush at all. Please say yes, it would make us all very happy."],
+    ["Package for you","Hello, I have a lovely package for you, and it is a really nice surprise. It is on its way to you right now, so keep an eye on the door. I hope it brightens your day as much as I enjoyed sending it your way."],
+    ["Happy birthday","Happy birthday! I hope your day is filled with joy, laughter, good food and all the people you love most. You deserve the very best today and every day, so enjoy every single minute, and don't forget to make a big wish."],
+    ["Good luck","Hey, I'm calling to wish you the very best of luck today. You are so well prepared and so talented, and I know you are going to do wonderfully. Take a deep breath, believe in yourself, and remember that I am cheering for you."],
+    ["Love you","Hi, I just wanted to call and say that I love you. You are one of the best things in my life, and I feel lucky to have you. Have a wonderful day, smile a lot, and know that I am always thinking of you."],
+    ["Just checking in","Hey, I'm just checking in to say hello and see how you are doing. I hope you are having a lovely day and taking a little time for yourself. Call me whenever you feel like chatting, I always enjoy hearing from you."]];
+  who.innerHTML='<option value="">Choose a caller…</option>'+WHO.map(n=>'<option>'+n+'</option>').join('');
+  say.innerHTML='<option value="">Choose what they say…</option>'+SAY.map((m,i)=>'<option value="'+i+'">'+m[0]+'</option>').join('');
+  who.addEventListener('change',()=>{ if (who.value){ nm.value=who.value; keep(); } });
+  say.addEventListener('change',()=>{ if (say.value!==''){ ln.value=SAY[+say.value][1]; sp.checked=true; keep(); say.value=''; } });
   nm.value=S.fake.name; dl.value=String(S.fake.secs); if (dl.value!==String(S.fake.secs)) dl.value='30';
   sp.checked=S.fake.speak; ln.value=S.fake.line; ln.disabled=!sp.checked;
   const fill=()=>{ const d=$('#fkNames'); d.innerHTML=''; MY.slice(0,60).forEach(c=>{ const o=document.createElement('option'); o.value=c.n; d.appendChild(o); }); };
   fill();
-  const keep=()=>{ S.fake.name=nm.value.trim().slice(0,22); S.fake.secs=+dl.value||30; S.fake.speak=sp.checked; S.fake.line=ln.value.trim().slice(0,140); ln.disabled=!sp.checked; saveFake(); };
+  const keep=()=>{ S.fake.name=nm.value.trim().slice(0,22); S.fake.secs=+dl.value||30; S.fake.speak=sp.checked; S.fake.line=ln.value.trim().slice(0,500); ln.disabled=!sp.checked; saveFake(); };
   [nm,dl,sp,ln].forEach(x=>x.addEventListener('input',keep)); dl.addEventListener('change',keep); sp.addEventListener('change',keep);
   $('#fkGo').addEventListener('click',()=>{ keep(); if (!S.fake.name){ nm.focus(); return; } fakeSet(S.fake.secs); });
   $('#fkCancel').addEventListener('click',()=>fakeCancel());
