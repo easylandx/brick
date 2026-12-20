@@ -1,4 +1,4 @@
-const CACHE = 'brick-v14';
+const CACHE = 'brick-v15';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'og.png',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',
   'icons/apple-touch-icon.png', 'icons/favicon-48.png'];
