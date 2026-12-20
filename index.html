@@ -1144,14 +1144,18 @@ function inviteWhatsApp(){
   const m = document.querySelector('meta[property="og:url"]');
   const url = (m && m.content) || location.href.split('#')[0];
   const q = encodeURIComponent('Try Brick, a rugged phone in your browser: ' + url);
-  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const ua = navigator.userAgent;
+  const android = /Android/i.test(ua);
+  const ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+  const web = 'https://wa.me/?text='+q;
   toast('OPENING WHATSAPP…',1500);
   tone([660,880],.08,{gain:.1});
-  if (mobile){            // deep link: opens the WhatsApp app straight away
-    const a=document.createElement('a'); a.href='whatsapp://send?text='+q;
-    a.style.display='none'; document.body.appendChild(a); a.click(); a.remove();
+  if (android){           // Android intent: opens the app directly, no chooser; falls back to wa.me if not installed
+    location.href = 'intent://send/?text='+q+'#Intent;scheme=whatsapp;package=com.whatsapp;S.browser_fallback_url='+encodeURIComponent(web)+';end';
+  } else if (ios){        // iOS universal link: hands straight to the app, without the "Open in WhatsApp?" prompt of custom schemes
+    location.href = web;
   } else {                // computer: WhatsApp Web / Desktop
-    window.open('https://wa.me/?text='+q, '_blank', 'noopener');
+    window.open(web, '_blank', 'noopener');
   }
 }
 // green power
