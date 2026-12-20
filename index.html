@@ -434,7 +434,7 @@ kbd{font:12px ui-monospace,Menlo,Consolas,monospace;background:var(--kbg);border
       <dt>LEDs</dt><dd>Power, call activity, key press, network, speaker, Bluetooth, location.</dd>
       <dt>Keyboard</dt><dd>Digits, <kbd>+</kbd>, <kbd>*</kbd>, <kbd>#</kbd>, <kbd>Enter</kbd> to call, <kbd>Backspace</kbd> / <kbd>Esc</kbd> to end.</dd>
     </dl>
-    <p>This is a simulation. It never places real calls or contacts emergency services. Date, location and weather are live (location needs your permission, otherwise it uses your approximate IP location).</p>
+    <p>This is a simulation. It never places real calls or contacts emergency services. Date, location and weather update live: the clock ticks every second, your position follows you (with your permission, otherwise approximate IP location) and the weather refreshes every few minutes.</p>
   </section>
 </main>
 
@@ -1359,7 +1359,7 @@ const WX={0:'CLEAR',1:'MOSTLY CLEAR',2:'PARTLY CLOUDY',3:'OVERCAST',45:'FOG',48:
   85:'SNOW SHOWERS',86:'SNOW SHOWERS',95:'THUNDERSTORM',96:'THUNDER + HAIL',99:'THUNDER + HAIL'};
 async function getJSON(url, ms=8000){
   const c=new AbortController(), t=setTimeout(()=>c.abort(),ms);
-  try{ const r=await fetch(url,{signal:c.signal}); if(!r.ok) throw new Error(r.status); return await r.json(); }
+  try{ const r=await fetch(url,{signal:c.signal,cache:'no-store'}); if(!r.ok) throw new Error(r.status); return await r.json(); }
   finally{ clearTimeout(t); }
 }
 async function fetchWeather(){
@@ -1372,31 +1372,64 @@ async function fetchWeather(){
   }catch(e){ /* keep previous reading if any */ }
   S.searching=false; renderInfo();
 }
-async function locate(){
-  S.searching=true; renderInfo();
-  let lat=null, lon=null, city='', country='';
+async function reverseGeo(lat,lon){
   try{
-    const p=await new Promise((res,rej)=>{
-      if(!navigator.geolocation) return rej();
-      navigator.geolocation.getCurrentPosition(res,rej,{timeout:7000,maximumAge:600000});
-    });
-    lat=p.coords.latitude; lon=p.coords.longitude;
-    try{
-      const g=await getJSON('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude='+lat+'&longitude='+lon+'&localityLanguage=en');
-      city=g.city||g.locality||g.principalSubdivision||''; country=(g.countryName||'').replace(/\s*\(the\)\s*/i,'');
-    }catch(e){}
-  }catch(e){}
-  if (lat==null){
-    try{
-      const g=await getJSON('https://get.geojs.io/v1/ip/geo.json');
-      lat=parseFloat(g.latitude); lon=parseFloat(g.longitude); city=g.city||''; country=g.country||'';
-      if (isNaN(lat)||isNaN(lon)) lat=lon=null;
-    }catch(e){}
-  }
-  if (lat==null){ lat=40.6; lon=-3.7068; city='Tres Cantos'; country='Spain'; S.fallback=true; }
+    const g=await getJSON('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude='+lat+'&longitude='+lon+'&localityLanguage=en');
+    return {city:g.city||g.locality||g.principalSubdivision||'', country:(g.countryName||'').replace(/\s*\(the\)\s*/i,'')};
+  }catch(e){ return {city:'',country:''}; }
+}
+function applyLoc(lat,lon,city,country){
   S.lat=lat; S.lon=lon;
   S.loc=((city||'')+(city&&country?', ':'')+(country||'')).toUpperCase() || (lat.toFixed(2)+', '+lon.toFixed(2));
   renderInfo(); renderLEDs();
+}
+function distKm(a,b,c,d){
+  const r=Math.PI/180, dl=(c-a)*r, dn=(d-b)*r;
+  const h=Math.sin(dl/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin(dn/2)**2;
+  return 12742*Math.asin(Math.sqrt(h));
+}
+// live GPS: follow the device, refresh place name + weather when it moves ~300 m
+let watchId=null, geoBusy=false;
+function startWatch(){
+  if (watchId!=null || !navigator.geolocation) return;
+  watchId=navigator.geolocation.watchPosition(async p=>{
+    const lat=p.coords.latitude, lon=p.coords.longitude;
+    S.gps=true; S.fallback=false;
+    if (S.lat!=null && distKm(S.lat,S.lon,lat,lon)<0.3) return;
+    if (geoBusy) return; geoBusy=true;
+    try{
+      const g=await reverseGeo(lat,lon);
+      applyLoc(lat,lon,g.city,g.country);
+      fetchWeather();
+    } finally { geoBusy=false; }
+  }, ()=>{}, {enableHighAccuracy:false, maximumAge:30000, timeout:30000});
+}
+async function ipLocate(){
+  try{
+    const g=await getJSON('https://get.geojs.io/v1/ip/geo.json');
+    const lat=parseFloat(g.latitude), lon=parseFloat(g.longitude);
+    if (isNaN(lat)||isNaN(lon)) return false;
+    if (S.lat==null || distKm(S.lat,S.lon,lat,lon)>=1){ applyLoc(lat,lon,g.city||'',g.country||''); fetchWeather(); }
+    return true;
+  }catch(e){ return false; }
+}
+async function locate(){
+  S.searching=true; renderInfo();
+  let ok=false;
+  try{
+    const p=await new Promise((res,rej)=>{
+      if(!navigator.geolocation) return rej();
+      navigator.geolocation.getCurrentPosition(res,rej,{timeout:7000,maximumAge:0});
+    });
+    const lat=p.coords.latitude, lon=p.coords.longitude;
+    S.gps=true;
+    const g=await reverseGeo(lat,lon);
+    applyLoc(lat,lon,g.city,g.country); ok=true;
+    startWatch();
+  }catch(e){}
+  if (!ok) ok=await ipLocate();
+  if (!ok){ applyLoc(40.6,-3.7068,'Tres Cantos','Spain'); S.fallback=true; }
+  S.searching=false;
   fetchWeather();
 }
 
@@ -1409,8 +1442,13 @@ if (navigator.getBattery) navigator.getBattery().then(b=>{
 /* ================= timers ================= */
 setInterval(()=>{ S.ph=!S.ph; if (S.bootI<0) renderLEDs(); }, 380);
 setInterval(()=>{ renderInfo(); if (S.mode==='connected' && !S.toast) renderStatus(); }, 1000);
-setInterval(fetchWeather, 15*60*1000);
-addEventListener('online',()=>{ renderLEDs(); fetchWeather(); });
+setInterval(fetchWeather, 5*60*1000);                 // weather every 5 min (Open-Meteo updates its current data ~every 15)
+setInterval(()=>{ if (!S.gps) ipLocate(); }, 10*60*1000);   // no GPS: re-check approximate location
+function refreshLive(){ if (document.visibilityState==='visible'){ renderInfo(); fetchWeather(); if(!S.gps) ipLocate(); } }
+document.addEventListener('visibilitychange', refreshLive);
+addEventListener('focus', refreshLive);
+addEventListener('pageshow', refreshLive);
+addEventListener('online',()=>{ renderLEDs(); refreshLive(); });
 addEventListener('offline',renderLEDs);
 
 /* ================= scaling ================= */
