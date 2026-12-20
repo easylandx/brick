@@ -425,7 +425,7 @@ kbd{font:12px ui-monospace,Menlo,Consolas,monospace;background:var(--kbg);border
       <dt>Keypad</dt><dd>Dial a number. Hold <kbd>0</kbd> for +. During a call the keys send tones.</dd>
       <dt>CALL / END</dt><dd>CALL places a real phone call: your phone's dialler opens with the number ready (on a computer, your calling app opens). It redials if the screen is empty. While SOS is on, CALL dials 112. END hangs up; when idle it deletes a digit, and hold it to clear.</dd>
       <dt>▲ ▼ ●</dt><dd>Idle: ▲ ▼ browse your contacts (the first press opens your phone's contact picker), ● redials the last number. Hold ▲ to pick contacts from your phone (Chrome on Android only). Hold ▼ to save the number on screen with a name. In a call: ▲ ▼ change volume, ● puts the call on hold.</dd>
-      <dt>Green button</dt><dd>Hold 1 second to power off. Tap to power on.</dd>
+      <dt>Green button</dt><dd>Tap to invite a friend on WhatsApp: it opens with a message and the app link ready, and you pick who gets it. Hold 1 second to power off. When the phone is off, tap to power it on.</dd>
       <dt>Red button</dt><dd>SOS alarm with siren and flashing lights. Press again to cancel.</dd>
       <dt>Toggle 1</dt><dd>Bluetooth (blue LED + status icon).</dd>
       <dt>Toggle 2</dt><dd>Speaker. Off gives a quieter, phone-earpiece sound.</dd>
@@ -1139,10 +1139,25 @@ mkHit('red','round','SOS emergency button',{
   tap(){ if(!S.on) return; if (S.mode==='sos') stopSOS(); else startSOS();
     ctl.red.el.classList.toggle('latched', S.mode==='sos'); }
 });
+// green button: invite a friend by WhatsApp (message + link ready, you choose who gets it)
+function inviteWhatsApp(){
+  const m = document.querySelector('meta[property="og:url"]');
+  const url = (m && m.content) || location.href.split('#')[0];
+  const q = encodeURIComponent('Try Brick, a rugged phone in your browser: ' + url);
+  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  toast('OPENING WHATSAPP…',1500);
+  tone([660,880],.08,{gain:.1});
+  if (mobile){            // deep link: opens the WhatsApp app straight away
+    const a=document.createElement('a'); a.href='whatsapp://send?text='+q;
+    a.style.display='none'; document.body.appendChild(a); a.click(); a.remove();
+  } else {                // computer: WhatsApp Web / Desktop
+    window.open('https://wa.me/?text='+q, '_blank', 'noopener');
+  }
+}
 // green power
 mkHit('green','round','Power',{
   down(){ click(1.2); haptic(15); },
-  tap(){ if (!S.on) powerOn(); else toast('HOLD 1S TO POWER OFF',1600); },
+  tap(){ if (!S.on) powerOn(); else inviteWhatsApp(); },
   hold(){ if (S.on) powerOff(); },
   holdMs:900
 });
