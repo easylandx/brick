@@ -321,6 +321,23 @@ html[data-model="braun"] .stage-braun{opacity:1}
 .dev[data-m="braun"] .pill{background:linear-gradient(#08090a,#161719);box-shadow:inset 0 2px 5px rgba(0,0,0,.9),0 0 0 2px #0d0e0f}
 .dev[data-m="braun"] .led:not(.on){background:radial-gradient(circle at 40% 35%,#55595b,#232527 72%)}
 
+
+/* phone tools */
+.tools{width:100%;max-width:640px;color:var(--fg2);font-size:14px;line-height:1.5}
+.tools h2{margin:0 0 8px;font-size:15px;font-weight:600;color:var(--hd);letter-spacing:.2px}
+.tools .tool{border:1px solid var(--line);background:var(--chip);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.tools h3{margin:0 0 8px;font-size:14px;font-weight:600;color:var(--hd)}
+.tools .trow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.tools select,.tools input[type=text],.tools button{font:inherit;font-size:16px;color:var(--kfg);background:var(--kbg);border:1px solid var(--kbd);border-radius:8px;padding:7px 10px}
+.tools button{cursor:pointer;font-weight:600;font-size:15px}
+.tools button:active{transform:translateY(1px)}
+.tools button[hidden]{display:none}
+.tools input[type=text]{flex:1;min-width:150px}
+.tools label{display:flex;align-items:center;gap:6px}
+.tools label.col{flex-direction:column;align-items:flex-start;gap:3px;font-size:12.5px;color:var(--fg3);flex:1;min-width:150px}
+.tools label.col input,.tools label.col select{width:100%}
+.tools .tnote{margin:6px 0 0;font-size:12.5px;color:var(--fg3)}
+.tools #fkStat{font-variant-numeric:tabular-nums;color:var(--hd);font-weight:600}
 /* legend */
 .legend{width:100%;max-width:640px;font-size:14px;line-height:1.5;color:var(--fg2)}
 .legend h2{margin:0;margin-bottom:8px;font-size:15px;font-weight:600;color:var(--hd);letter-spacing:.2px}
@@ -418,6 +435,35 @@ kbd{font:12px ui-monospace,Menlo,Consolas,monospace;background:var(--kbg);border
    </div>
   </div>
 
+  <section class="tools" aria-label="Phone tools">
+    <h2>Phone tools</h2>
+    <div class="tool">
+      <h3>Ringtone</h3>
+      <div class="trow"><select id="ringSel" aria-label="Ringtone"></select><button type="button" id="ringPlay">Play</button></div>
+      <p class="tnote">Plays when a call comes in. On the keypad, dial <kbd>*33#</kbd> and press CALL to switch to the next tune.</p>
+    </div>
+    <div class="tool">
+      <h3>Key sound</h3>
+      <div class="trow"><select id="keySel" aria-label="Key sound"><option value="model">This model's own sound</option><option value="classic">Classic phone tones</option></select></div>
+      <p class="tnote" id="keyNote"></p>
+    </div>
+    <div class="tool">
+      <h3>Fake incoming call</h3>
+      <div class="trow">
+        <label class="col">Caller<input type="text" id="fkName" list="fkNames" maxlength="22" autocomplete="off"></label>
+        <datalist id="fkNames"></datalist>
+        <label class="col">Ring in<select id="fkDelay">
+          <option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option>
+          <option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option>
+          <option value="900">15 minutes</option><option value="1800">30 minutes</option><option value="3600">1 hour</option>
+        </select></label>
+      </div>
+      <label><input type="checkbox" id="fkSpeak"> Caller speaks when I answer</label>
+      <div class="trow" style="margin-top:8px"><input type="text" id="fkLine" maxlength="140" aria-label="What the caller says" autocomplete="off"></div>
+      <div class="trow"><button type="button" id="fkGo">Start fake call</button><button type="button" id="fkCancel" hidden>Cancel</button><span id="fkStat"></span></div>
+      <p class="tnote">Keep this page open with the screen on: it asks your phone to stay awake, but a locked phone can't ring. From the keypad: <kbd>*55*30#</kbd> + CALL rings in 30 seconds, <kbd>*66#</kbd> + CALL cancels. Answer with CALL or the green button, decline with END.</p>
+    </div>
+  </section>
   <section class="legend" aria-label="Controls">
     <h2>Controls</h2>
     <dl>
@@ -432,6 +478,8 @@ kbd{font:12px ui-monospace,Menlo,Consolas,monospace;background:var(--kbg);border
       <dt>Toggle 3</dt><dd>Backlight for the screen and keypad.</dd>
       <dt>Knob</dt><dd>Volume. Drag, scroll or use <kbd>←</kbd> <kbd>→</kbd>.</dd>
       <dt>LEDs</dt><dd>Power, call activity, key press, network, speaker, Bluetooth, location.</dd>
+      <dt>Dial codes</dt><dd>Type the code, then press CALL. <kbd>*33#</kbd> next ringtone, <kbd>*44#</kbd> key sound (model or classic), <kbd>*55*30#</kbd> fake incoming call in 30 seconds, <kbd>*66#</kbd> cancel the fake call.</dd>
+      <dt>Incoming call</dt><dd>CALL or the green button answers, END declines, ▲ ▼ change the ring volume.</dd>
       <dt>Keyboard</dt><dd>Digits, <kbd>+</kbd>, <kbd>*</kbd>, <kbd>#</kbd>, <kbd>Enter</kbd> to call, <kbd>Backspace</kbd> / <kbd>Esc</kbd> to end.</dd>
     </dl>
     <p>This is a simulation. It never places real calls or contacts emergency services. Date, location and weather update live: the clock ticks every second, your position follows you (with your permission, otherwise approximate IP location) and the weather refreshes every few minutes.</p>
@@ -826,6 +874,7 @@ function renderStatus(){
   switch(S.mode){
     case 'calling':   st.classList.add('blinkicon'); st.innerHTML = PHONE + 'CALLING…'; break;
     case 'connected': st.innerHTML = PHONE + (S.hold ? 'ON HOLD ' : 'CONNECTED ') + mmss(callSecs()); break;
+    case 'ringing':   st.classList.add('blinkicon'); st.innerHTML = PHONE + 'INCOMING CALL'; break;
     case 'sos':       st.classList.add('warn','blinkicon'); st.innerHTML = PHONE + 'EMERGENCY ALERT ON'; break;
     default:          st.classList.add('plain'); st.innerHTML = 'READY';
   }
@@ -845,9 +894,12 @@ function renderLCD(){
   // label + number
   let label='DIAL:', num=S.raw, contact=S.contact;
   if (S.mode==='connected') label='IN CALL:';
+  let named=false;
+  if (S.mode==='ringing'){ label='INCOMING:'; num=S.callName||''; contact=null; named=true; }
+  else if (S.mode==='connected' && S.callName){ num=S.callName; contact=null; named=true; }
   if (S.mode==='sos'){ label='SOS:'; num='112'; contact='EMERGENCY'; }
   el.lab.innerHTML = label + (contact ? '<small>'+esc(contact)+'</small>' : '');
-  const f = fmt(num);
+  const f = named ? num : fmt(num);
   el.num.classList.toggle('empty', !f);
   el.num.classList.toggle('caret', S.mode==='idle' && !S.loaded);
   el.num.textContent = f || 'ENTER NUMBER';
@@ -893,7 +945,7 @@ function ledStates(){
   if (S.mode==='sos') return [ph,1-ph,ph,1-ph,ph,1-ph,ph];
   return [
     1,
-    S.mode==='calling' ? ph : (S.mode==='connected' ? 1 : 0),
+    (S.mode==='calling'||S.mode==='ringing') ? ph : (S.mode==='connected' ? 1 : 0),
     S.keyFlash ? 1 : 0,
     navigator.onLine ? 1 : 0,
     S.speaker ? 1 : 0,
@@ -1016,6 +1068,7 @@ function startCall(){
     return;
   }
   const clean=S.raw.replace(/[^0-9+*#]/g,'');
+  if (runCode(clean)) return;
   if (clean.replace(/[^0-9]/g,'').length<3){ errBeep(); toast('NUMBER TOO SHORT',1500); return; }
   S.last=S.raw; S.mode='calling'; S.hold=false; S.loaded=true;
   const c=CONTACTS.find(c=>c.num===S.raw); S.contact=c?c.n:null;
@@ -1053,7 +1106,7 @@ function connectCall(){
 function endCall(silent){
   if (S.mode==='connected') S.lastCallSecs=callSecs();
   const was=S.mode;
-  clearCall(); S.mode='idle'; S.hold=false;
+  clearCall(); S.mode='idle'; S.hold=false; S.callName=null;
   if (!silent){
     tone([480],.14); tone([390],.14,{delay:.18}); tone([300],.22,{delay:.36});
     renderLCD();
@@ -1061,6 +1114,7 @@ function endCall(silent){
   }
 }
 function startSOS(){
+  if (S.mode==='ringing'){ ringStop(); S.callName=null; S.mode='idle'; }
   if (S.mode==='calling'||S.mode==='connected') endCall(true);
   S.mode='sos'; S.toast=''; S.loaded=true; renderLCD();
   sirenStart(); haptic([300,150,300,150,300]);
@@ -1069,9 +1123,228 @@ function stopSOS(){
   sirenStop(); S.mode='idle'; renderLCD(); tone([520,780],.12,{gain:.12}); toast('SOS CANCELLED',1800);
 }
 
+/* ================= ringtones, key sounds, fake call ================= */
+const NIDX={C:0,'C#':1,D:2,'D#':3,E:4,F:5,'F#':6,G:7,'G#':8,A:9,'A#':10,B:11};
+function nf(n){ if (typeof n==='number') return n; const m=/^([A-G]#?)(\d)$/.exec(n); return 440*Math.pow(2,(NIDX[m[1]]+12*(+m[2]+1)-69)/12); }
+const seq=(names,b)=>names.split(' ').map(n=>[n==='-'?null:n,b]);
+const TUNES=[
+  {id:'classic', name:'Classic ring', bpm:120, gap:0, tracks:[
+    {type:'sine', gain:.16, notes:[[[440,480],.8],[null,.4],[[440,480],.8],[null,4]]}]},
+  {id:'elise', name:'Für Elise', bpm:108, gap:.4, tracks:[
+    {type:'triangle', gain:.22, decay:.4, legato:.95,
+      notes:seq('E5 D#5 E5 D#5 E5 B4 D5 C5',.25).concat([['A4',.75]],seq('C4 E4 A4',.25),[['B4',.75]],seq('E4 G#4 B4',.25),[['C5',.75],[null,1.5]])},
+    {type:'sine', gain:.14, legato:.95,
+      notes:[[null,2]].concat(seq('A2 E3 A3',.25),[[null,.75]],seq('E2 E3 G#3',.25),[[null,.75]],seq('A2 E3 A3',.25),[[null,1.5]])}]},
+  {id:'ode', name:'Ode to Joy', bpm:126, gap:.5, tracks:[
+    {type:'triangle', gain:.22, decay:.55, legato:.9,
+      notes:seq('E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4',1).concat([['E4',1.5],['D4',.5],['D4',2]])},
+    {type:'sine', gain:.09, legato:.97,
+      notes:[[['C3','G3'],4],[['G2','D3'],4],[['C3','G3'],4],[['C3','G3'],2],[['G2','D3'],2]]}]},
+  {id:'arcade', name:'Arcade', bpm:160, gap:.4, tracks:[
+    {type:'square', gain:.09, legato:.8,
+      notes:seq('C5 E5 G5 E5 C5 E5 G5 E5 A4 C5 E5 C5 A4 C5 E5 C5 F4 A4 C5 A4 F4 A4 C5 A4 G4 B4 D5 B4 G4 B4 D5 B4',.25)},
+    {type:'triangle', gain:.2, legato:.9, notes:[['C3',2],['A2',2],['F2',2],['G2',2]]}]},
+  {id:'sunrise', name:'Sunrise', bpm:96, gap:1, tracks:[
+    {type:'sine', gain:.1, decay:.5, legato:.98,
+      notes:[[['C4','E4','G4','B4'],2],[['A3','C4','E4','G4'],2],[['F3','A3','C4','E4'],2],[['G3','B3','D4','F4'],2]]},
+    {type:'triangle', gain:.14, decay:.3, legato:.9,
+      notes:[['G5',1],['E5',.5],['D5',.5],['E5',1],['C5',1],['C5',.5],['D5',.5],['E5',.5],['G5',.5],['A5',1],['G5',1]]}]},
+  {id:'beeps', name:'Digital beeps', bpm:120, gap:.2, tracks:[
+    {type:'square', gain:.08, legato:.9,
+      notes:[[1760,.5],[null,.25],[1760,.5],[null,.25],[1760,.5],[null,.25],[2093,.5],[null,.25],[1760,.5],[null,3]]}]}
+];
+const tuneById=id=>TUNES.find(t=>t.id===id)||TUNES[0];
+const prefGet=(k,d)=>{ try{ const v=localStorage.getItem(k); return v==null?d:v; }catch(e){ return d; } };
+const prefSet=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
+S.ring = tuneById(prefGet('brick-ring','classic')).id;
+S.keySnd = prefGet('brick-keysnd','model')==='classic' ? 'classic' : 'model';
+S.model = 'brick'; S.callName = null; S.fakeAt = 0;
+S.fake = {name:'MOM', secs:30, speak:false, line:"Hi, it's me. Something came up and I need you to come right away."};
+try{ const f=JSON.parse(prefGet('brick-fake','{}')); if (f && typeof f==='object'){
+  if (typeof f.name==='string') S.fake.name=f.name.slice(0,22);
+  if (+f.secs>0) S.fake.secs=+f.secs;
+  S.fake.speak=!!f.speak;
+  if (typeof f.line==='string') S.fake.line=f.line.slice(0,140);
+}}catch(e){}
+const saveFake=()=>prefSet('brick-fake', JSON.stringify(S.fake));
+
+// polyphonic tune player: every pass gets its own bus so it can be cut off instantly
+let tuneBus=null, ringTimer=null, ringOn=false, previewT=null, missT=null;
+function voice(a,bus,fs,t,dur,tr){
+  const gain=tr.gain/Math.sqrt(fs.length), g=a.createGain();
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(gain,t+.008);
+  if (tr.decay) g.gain.exponentialRampToValueAtTime(Math.max(.0001,gain*tr.decay),t+dur);
+  else g.gain.setValueAtTime(gain,t+Math.max(.01,dur-.03));
+  g.gain.linearRampToValueAtTime(0,t+dur+.02);
+  g.connect(bus);
+  fs.forEach(f=>{ const o=a.createOscillator(); o.type=tr.type; o.frequency.value=f; o.connect(g); o.start(t); o.stop(t+dur+.05); });
+}
+function schedulePass(tune){
+  const a=audio(); if (a.state==='suspended') a.resume();
+  const bus=a.createGain(); bus.connect(master); tuneBus=bus;
+  const spb=60/tune.bpm, t0=a.currentTime+.05; let total=0;
+  tune.tracks.forEach(tr=>{
+    let t=t0;
+    tr.notes.forEach(([n,b])=>{
+      const dur=b*spb;
+      if (n!=null) voice(a,bus,(Array.isArray(n)?n:[n]).map(nf),t,dur*(tr.legato||.9),tr);
+      t+=dur;
+    });
+    total=Math.max(total,t-t0);
+  });
+  return total;
+}
+function tuneCut(){
+  clearTimeout(ringTimer); clearTimeout(previewT);
+  if (tuneBus && AC){ try{ tuneBus.gain.setTargetAtTime(0,AC.currentTime,.02); }catch(e){} }
+  tuneBus=null;
+}
+function ringLoop(){
+  if (!ringOn) return;
+  const t=tuneById(S.ring), d=schedulePass(t);
+  ringTimer=setTimeout(ringLoop,(d+(t.gap||0)+.4)*1000);
+}
+function previewTune(){
+  const btn=$('#ringPlay');
+  if (btn.dataset.on==='1'){ tuneCut(); btn.dataset.on=''; btn.textContent='Play'; return; }
+  tuneCut(); const d=schedulePass(tuneById(S.ring));
+  btn.dataset.on='1'; btn.textContent='Stop';
+  previewT=setTimeout(()=>{ btn.dataset.on=''; btn.textContent='Play'; }, Math.min(d,8)*1000+300);
+  if (d>8) setTimeout(()=>{ if (btn.dataset.on==='1' && !ringOn){ tuneCut(); } }, 8000);
+}
+
+// key sounds: every model has its own style
+const KEYSTYLE={brick:'Classic phone tones',sponge:'Squeaky boop',cork:'Wooden tock',jelly:'Jelly bloop',puffer:'Soft thud',
+  clear:'Glass ping',wrap:'Bubble-wrap pop',teddy:'Music box',ibm:'Typewriter clack',cass:'Tape-deck chunk',braun:'Clean beep'};
+const PENTA=[0,2,4,7,9];
+function keySound(k){
+  const idx=Math.max(0,KEY_IDS.indexOf(k));
+  if (S.keySnd==='classic' || S.mode==='connected' || S.model==='brick'){ click(.8); dtmf(k,.14); return; }
+  const semi=PENTA[idx%5]+12*Math.floor(idx/5), pf=(base)=>base*Math.pow(2,semi/12);
+  switch(S.model){
+    case 'sponge': { const f=480+idx*38; click(.3); tone([f],.08,{gain:.13,slideTo:f*1.6}); break; }
+    case 'cork':   click(1.3); tone([190+idx*9],.045,{type:'triangle',gain:.24}); break;
+    case 'jelly':  { const f=260+idx*22; tone([f],.14,{gain:.15,slideTo:f*1.9}); break; }
+    case 'puffer': click(.2); tone([105+idx*4],.09,{gain:.26}); break;
+    case 'clear':  { const f=1150+idx*85; tone([f,f*2.01],.1,{gain:.075}); break; }
+    case 'wrap':   click(2.4); tone([950],.035,{gain:.1,slideTo:280}); break;
+    case 'teddy':  { const f=pf(523); tone([f],.18,{type:'triangle',gain:.13}); tone([f*2],.12,{gain:.04}); break; }
+    case 'ibm':    click(2); tone([95],.05,{type:'square',gain:.1}); setTimeout(()=>click(1),42); break;
+    case 'cass':   tone([68],.08,{type:'square',gain:.13}); click(1.7); break;
+    case 'braun':  { const row=Math.floor(idx/3); tone([[880,988,1047,1175][row]],.06,{gain:.14}); break; }
+    default: click(.8); dtmf(k,.14);
+  }
+}
+
+// wake lock keeps the screen on while a fake call is waiting
+let wl=null;
+async function holdScreen(){ try{ if ('wakeLock' in navigator && !wl){ wl=await navigator.wakeLock.request('screen'); wl.addEventListener('release',()=>{ wl=null; }); } }catch(e){} }
+function freeScreen(){ try{ wl && wl.release(); }catch(e){} wl=null; }
+document.addEventListener('visibilitychange',()=>{ if (document.visibilityState==='visible' && S.fakeAt) holdScreen(); });
+
+function fakeSet(secs){
+  const a=audio(); if (a.state==='suspended') a.resume();
+  S.fakeAt=Date.now()+secs*1000; holdScreen(); renderFakeUI();
+}
+function fakeCancel(quiet){
+  if (!S.fakeAt) return false;
+  S.fakeAt=0; freeScreen(); renderFakeUI();
+  if (!quiet && S.on) toast('FAKE CALL CANCELLED',1400);
+  return true;
+}
+function renderFakeUI(){
+  const st=$('#fkStat'), cn=$('#fkCancel'), go=$('#fkGo');
+  if (!st) return;
+  if (S.fakeAt){
+    const left=Math.max(0,Math.ceil((S.fakeAt-Date.now())/1000));
+    st.textContent='Ringing in '+mmss(left);
+  } else st.textContent='';
+  cn.hidden=!S.fakeAt; go.textContent=S.fakeAt?'Restart':'Start fake call';
+}
+function fireFake(){
+  if (S.mode!=='idle'){ S.fakeAt=Date.now()+5000; return; }     // busy: try again shortly
+  S.fakeAt=0; freeScreen(); renderFakeUI();
+  S.callName=(S.fake.name||'UNKNOWN').toUpperCase();
+  if (!S.on){ S.on=true; S.bootI=-1; }
+  S.mode='ringing'; S.toast=''; S.hold=false; renderLCD();
+  tuneCut(); ringOn=true; ringLoop();
+  try{ navigator.vibrate && navigator.vibrate(Array.from({length:30},()=>[700,500]).flat()); }catch(e){}
+  clearTimeout(missT); missT=setTimeout(()=>{ if (S.mode==='ringing') ringEnd('MISSED CALL'); }, 40000);
+}
+function ringStop(){
+  ringOn=false; clearTimeout(missT); tuneCut();
+  try{ navigator.vibrate && navigator.vibrate(0); }catch(e){}
+}
+function ringEnd(msg){
+  ringStop(); const nm=S.callName; S.callName=null; S.mode='idle'; renderLCD();
+  tone([480],.12); tone([390],.12,{delay:.16}); tone([300],.2,{delay:.32});
+  toast(msg+(msg==='MISSED CALL' && nm ? ' '+nm : ''),2200);
+}
+function answerFake(){
+  ringStop(); S.mode='connected'; S.callStart=Date.now(); S.hold=false;
+  click(1.4); tone([1000],.06,{gain:.1}); renderLCD();
+  if (S.fake.speak && S.fake.line && 'speechSynthesis' in window){
+    later(()=>{ try{ const u=new SpeechSynthesisUtterance(S.fake.line); u.lang=navigator.language||'en-US'; u.volume=Math.min(1,Math.max(.1,vol()*1.2)); speechSynthesis.speak(u); }catch(e){} },900);
+  }
+}
+setInterval(()=>{ if (S.fakeAt){ if (Date.now()>=S.fakeAt) fireFake(); else renderFakeUI(); } },250);
+
+// dial codes, typed on the keypad and sent with CALL
+function runCode(raw){
+  let m;
+  if (raw==='*33#'){
+    const i=(TUNES.findIndex(t=>t.id===S.ring)+1)%TUNES.length; S.ring=TUNES[i].id; prefSet('brick-ring',S.ring);
+    S.raw=''; S.loaded=false; S.contact=null; renderLCD(); toast('RING: '+TUNES[i].name.toUpperCase(),1800);
+    tuneCut(); schedulePass(TUNES[i]); previewT=setTimeout(tuneCut,3500); syncTools(); return true;
+  }
+  if (raw==='*44#'){
+    S.keySnd=S.keySnd==='model'?'classic':'model'; prefSet('brick-keysnd',S.keySnd);
+    S.raw=''; S.loaded=false; S.contact=null; renderLCD(); toast(S.keySnd==='model'?'KEYS: MODEL SOUND':'KEYS: CLASSIC',1800); syncTools(); return true;
+  }
+  if (raw==='*66#'){
+    S.raw=''; S.loaded=false; S.contact=null; renderLCD();
+    if (!fakeCancel()) toast('NO FAKE CALL SET',1400); return true;
+  }
+  if ((m=/^\*55\*(\d{1,4})#$/.exec(raw))){
+    const secs=Math.max(5,Math.min(7200,+m[1]));
+    S.raw=''; S.loaded=false; S.contact=null; renderLCD(); fakeSet(secs);
+    toast('FAKE CALL SET '+(secs<120?secs+' SEC':Math.round(secs/60)+' MIN'),1600); return true;
+  }
+  return false;
+}
+
+// tools panel wiring
+function syncTools(){
+  const rs=$('#ringSel'), ks=$('#keySel');
+  if (rs) rs.value=S.ring;
+  if (ks) ks.value=S.keySnd;
+  const kn=$('#keyNote');
+  if (kn) kn.textContent = S.keySnd==='model'
+    ? 'Current model: '+(KEYSTYLE[S.model]||'Classic phone tones')+'. Swipe to another phone to hear its sound. Dial *44# and press CALL to switch.'
+    : 'Every key sends the classic phone tone, whichever model you hold.';
+}
+function refreshTools(){ syncTools(); }
+(function(){
+  const rs=$('#ringSel');
+  TUNES.forEach(t=>{ const o=document.createElement('option'); o.value=t.id; o.textContent=t.name; rs.appendChild(o); });
+  rs.addEventListener('change',()=>{ S.ring=rs.value; prefSet('brick-ring',S.ring); const b=$('#ringPlay'); b.dataset.on=''; tuneCut(); previewTune(); });
+  $('#ringPlay').addEventListener('click',previewTune);
+  $('#keySel').addEventListener('change',e=>{ S.keySnd=e.target.value; prefSet('brick-keysnd',S.keySnd); syncTools(); });
+  const nm=$('#fkName'), dl=$('#fkDelay'), sp=$('#fkSpeak'), ln=$('#fkLine');
+  nm.value=S.fake.name; dl.value=String(S.fake.secs); if (dl.value!==String(S.fake.secs)) dl.value='30';
+  sp.checked=S.fake.speak; ln.value=S.fake.line; ln.disabled=!sp.checked;
+  const fill=()=>{ const d=$('#fkNames'); d.innerHTML=''; MY.slice(0,60).forEach(c=>{ const o=document.createElement('option'); o.value=c.n; d.appendChild(o); }); };
+  fill();
+  const keep=()=>{ S.fake.name=nm.value.trim().slice(0,22); S.fake.secs=+dl.value||30; S.fake.speak=sp.checked; S.fake.line=ln.value.trim().slice(0,140); ln.disabled=!sp.checked; saveFake(); };
+  [nm,dl,sp,ln].forEach(x=>x.addEventListener('input',keep)); dl.addEventListener('change',keep); sp.addEventListener('change',keep);
+  $('#fkGo').addEventListener('click',()=>{ keep(); if (!S.fake.name){ nm.focus(); return; } fakeSet(S.fake.secs); });
+  $('#fkCancel').addEventListener('click',()=>fakeCancel());
+  syncTools(); renderFakeUI();
+})();
+
 /* ================= power ================= */
 function powerOff(){
-  sirenStop(); clearCall(); S.mode='idle'; S.hold=false;
+  sirenStop(); clearCall(); ringStop(); fakeCancel(true); S.callName=null; S.mode='idle'; S.hold=false;
   tone([660],.1,{force:true}); tone([495],.1,{delay:.12,force:true}); tone([330],.18,{delay:.24,force:true});
   S.on=false; clearTimeout(toastT); S.toast=''; renderLCD();
 }
@@ -1087,7 +1360,7 @@ const KEYS=[['1',''],['2','ABC'],['3','DEF'],['4','GHI'],['5','JKL'],['6','MNO']
 KEYS.forEach(([k])=>{
   const zero = k==='0';
   mkHit('k'+k,'key','Key '+k,{
-    down(){ if(!S.on) return; click(.8); dtmf(k,.14); haptic(8); keyFlash(); },
+    down(){ if(!S.on) return; keySound(k); haptic(8); keyFlash(); },
     tap(){ if(!S.on) return; addChar(k); },
     hold: zero ? ()=>{ if(!S.on) return; if(S.mode==='idle' && (S.loaded||S.raw==='')) { S.raw=''; S.loaded=false; S.contact=null; addChar('+'); tone([1200],.06,{gain:.1}); } else addChar('0'); } : null
   });
@@ -1097,12 +1370,14 @@ mkHit('call','call','Call',{
   down(){ if(!S.on) return; click(1); haptic(12); keyFlash(); },
   tap(){ if(!S.on) return;
     if (S.mode==='sos'){ sirenStop(); S.mode='idle'; S.raw='112'; S.loaded=true; startCall(); return; }
-    if (S.mode==='idle') startCall(); else { tone([700],.06,{gain:.1}); toast('CALL IN PROGRESS',1200); } }
+    if (S.mode==='ringing') answerFake();
+    else if (S.mode==='idle') startCall(); else { tone([700],.06,{gain:.1}); toast('CALL IN PROGRESS',1200); } }
 });
 mkHit('end','end','End',{
   down(){ if(!S.on) return; click(1); haptic(12); keyFlash(); },
   tap(){ if(!S.on) return;
-    if (S.mode==='calling'||S.mode==='connected') endCall();
+    if (S.mode==='ringing') ringEnd('CALL DECLINED');
+    else if (S.mode==='calling'||S.mode==='connected') endCall();
     else if (S.mode==='sos') stopSOS();
     else { tone([330],.05,{gain:.1}); backspace(); } },
   hold(){ if(!S.on) return; if (S.mode==='idle') clearNumber(); }
@@ -1161,7 +1436,7 @@ function inviteWhatsApp(){
 // green power
 mkHit('green','round','Power',{
   down(){ click(1.2); haptic(15); },
-  tap(){ if (!S.on) powerOn(); else inviteWhatsApp(); },
+  tap(){ if (!S.on) powerOn(); else if (S.mode==='ringing') answerFake(); else inviteWhatsApp(); },
   hold(){ if (S.on) powerOff(); },
   holdMs:900
 });
@@ -1232,6 +1507,7 @@ function fitBox(e, r, designW){
   e.style.transform='scale('+s.toFixed(4)+')';
 }
 function applyModel(id){
+  S.model = id; try{ syncTools(); }catch(e){}
   G = GEO[id];
   dev.dataset.m = id;
   document.documentElement.dataset.model = id;
@@ -1328,6 +1604,7 @@ dev.addEventListener('click', e=>{ if (Date.now()<clickBlockUntil){ e.stopPropag
 const held=new Set();
 addEventListener('keydown',e=>{
   if (e.metaKey||e.ctrlKey||e.altKey) return;
+  if (e.target && e.target.closest && e.target.closest('.tools')) return;
   const k=e.key;
   if (k==='[' || k===']'){ if(!e.repeat) setModel(cur+(k===']'?1:-1), k===']'?1:-1); e.preventDefault(); return; }
   if (k==='ArrowRight'){ if(S.on) nudgeVol(1); e.preventDefault(); return; }
@@ -1343,6 +1620,7 @@ addEventListener('keydown',e=>{
   if (id && ctl[id]){ e.preventDefault(); held.add(id); ctl[id].down(); }
 });
 addEventListener('keyup',e=>{
+  if (e.target && e.target.closest && e.target.closest('.tools') && !held.size) return;
   const k=e.key; let id=null;
   if (/^[0-9*#]$/.test(k)) id='k'+k;
   else if (k==='Enter') id='call';
