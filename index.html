@@ -352,8 +352,8 @@ kbd{font:12px ui-monospace,Menlo,Consolas,monospace;background:var(--kbg);border
     <dl>
       <dt>Model</dt><dd>Swipe the phone left or right, tap <kbd>‹</kbd> <kbd>›</kbd>, or press <kbd>[</kbd> <kbd>]</kbd>. Your pick is remembered. Everything else works the same on every model.</dd>
       <dt>Keypad</dt><dd>Dial a number. Hold <kbd>0</kbd> for +. During a call the keys send tones.</dd>
-      <dt>CALL / END</dt><dd>CALL dials, or redials if the screen is empty. END hangs up. When idle, END deletes a digit; hold it to clear.</dd>
-      <dt>▲ ▼ ●</dt><dd>Idle: browse contacts, ● redials the last number. In a call: ▲ ▼ change volume, ● puts the call on hold.</dd>
+      <dt>CALL / END</dt><dd>CALL places a real phone call: your phone's dialler opens with the number ready (on a computer, your calling app opens). It redials if the screen is empty. While SOS is on, CALL dials 112. END hangs up; when idle it deletes a digit, and hold it to clear.</dd>
+      <dt>▲ ▼ ●</dt><dd>Idle: ▲ ▼ browse your contacts (the first press opens your phone's contact picker), ● redials the last number. Hold ▲ to pick contacts from your phone (Chrome on Android only). Hold ▼ to save the number on screen with a name. In a call: ▲ ▼ change volume, ● puts the call on hold.</dd>
       <dt>Green button</dt><dd>Hold 1 second to power off. Tap to power on.</dd>
       <dt>Red button</dt><dd>SOS alarm with siren and flashing lights. Press again to cancel.</dd>
       <dt>Toggle 1</dt><dd>Bluetooth (blue LED + status icon).</dd>
@@ -562,16 +562,18 @@ const ORDER = ['brick','sponge','cork','jelly','puffer','clear','wrap','teddy'];
 let cur = 0, G = GEO.brick;
 
 /* ================= state ================= */
-const CONTACTS = [
-  {n:'BASE CONTROL', num:'+15552390841'},
-  {n:'DISPATCH',     num:'+15550104477'},
-  {n:'FIELD MEDIC',  num:'+15550142200'},
-  {n:'SUPPLY DEPOT', num:'+34910555019'},
-  {n:'EMERGENCY',    num:'112'}
-];
+/* Contacts come from the user's own phone: pick them with the contact picker (hold ▲) or save a
+   dialled number (hold ▼). They stay on this device, and 112 is always last in the list. */
+const EMERGENCY = {n:'EMERGENCY', num:'112'};
+let MY = [];
+try{ const v = JSON.parse(localStorage.getItem('brick-contacts')||'[]');
+  if (Array.isArray(v)) MY = v.filter(c=>c && typeof c.n==='string' && typeof c.num==='string').slice(0,500); }catch(e){}
+let CONTACTS = MY.concat([EMERGENCY]);
+const saveContacts = () => { CONTACTS = MY.concat([EMERGENCY]); try{ localStorage.setItem('brick-contacts', JSON.stringify(MY)); }catch(e){} };
+const esc = t => String(t).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const S = {
   on:true, mode:'idle',            // idle | calling | connected | sos
-  raw:CONTACTS[0].num, contact:CONTACTS[0].n, loaded:true, idx:0, last:'',
+  raw:'', contact:null, loaded:false, idx:0, last:'',
   bt:true, speaker:true, backlight:true, knob:0,
   battery:94, charging:false,
   lat:null, lon:null, loc:'', searching:true, fallback:false,
@@ -707,7 +709,7 @@ function renderLCD(){
   let label='DIAL:', num=S.raw, contact=S.contact;
   if (S.mode==='connected') label='IN CALL:';
   if (S.mode==='sos'){ label='SOS:'; num='112'; contact='EMERGENCY'; }
-  el.lab.innerHTML = label + (contact ? '<small>'+contact+'</small>' : '');
+  el.lab.innerHTML = label + (contact ? '<small>'+esc(contact)+'</small>' : '');
   const f = fmt(num);
   el.num.classList.toggle('empty', !f);
   el.num.classList.toggle('caret', S.mode==='idle' && !S.loaded);
@@ -838,6 +840,34 @@ function loadContact(i){
   tone([660],.05,{gain:.12});
 }
 
+async function pickContacts(){
+  if (!('contacts' in navigator && 'ContactsManager' in window)){ errBeep(); toast('PICKER: CHROME ON ANDROID ONLY',2400); return; }
+  try{
+    const got = await navigator.contacts.select(['name','tel'], {multiple:true});
+    let n = 0;
+    got.forEach(c=>{
+      const name = ((c.name && c.name[0]) || '').trim();
+      (c.tel||[]).slice(0,1).forEach(t=>{
+        const num = String(t).replace(/[^0-9+*#]/g,''); if (!num) return;
+        const e = {n:(name||num).toUpperCase().slice(0,22), num};
+        const k = MY.findIndex(x=>x.num===num); if (k>=0) MY[k]=e; else MY.push(e); n++;
+      });
+    });
+    if (!n){ toast('NO CONTACTS PICKED',1600); return; }
+    MY.sort((a,b)=>a.n.localeCompare(b.n)); saveContacts();
+    S.idx = CONTACTS.findIndex(c=>c.num===MY[0].num); loadContact(S.idx);
+    toast(n+(n===1?' CONTACT':' CONTACTS')+' ADDED',1800);
+  }catch(e){ toast('CONTACTS CANCELLED',1400); }
+}
+function saveNumber(){
+  const num = S.raw.replace(/[^0-9+*#]/g,'');
+  if (num.replace(/\D/g,'').length<3){ errBeep(); toast('DIAL A NUMBER TO SAVE',1600); return; }
+  if (CONTACTS.some(c=>c.num===num)){ toast('ALREADY SAVED',1400); return; }
+  let name = ''; try{ name = prompt('Name for '+num+':','') || ''; }catch(e){}
+  name = name.trim(); if (!name){ toast('NOT SAVED',1200); return; }
+  MY.push({n:name.toUpperCase().slice(0,22), num}); MY.sort((a,b)=>a.n.localeCompare(b.n)); saveContacts();
+  S.contact = name.toUpperCase().slice(0,22); S.loaded = true; renderLCD(); tone([880,1100],.08,{gain:.12}); toast('SAVED',1400);
+}
 let callTimers=[];
 const later=(fn,ms)=>callTimers.push(setTimeout(fn,ms));
 function clearCall(){ callTimers.forEach(clearTimeout); callTimers=[]; try{ speechSynthesis.cancel(); }catch(e){} }
@@ -848,16 +878,30 @@ function startCall(){
     else { errBeep(); toast('ENTER A NUMBER',1400); }
     return;
   }
+  const clean=S.raw.replace(/[^0-9+*#]/g,'');
+  if (clean.replace(/[^0-9]/g,'').length<3){ errBeep(); toast('NUMBER TOO SHORT',1500); return; }
   S.last=S.raw; S.mode='calling'; S.hold=false; S.loaded=true;
   const c=CONTACTS.find(c=>c.num===S.raw); S.contact=c?c.n:null;
   renderLCD();
-  const ds=S.raw.replace(/[^0-9*#]/g,'').slice(0,12).split('');
+  const ds=clean.replace(/[^0-9*#]/g,'').slice(0,12).split('');
   ds.forEach((d,i)=>later(()=>dtmf(d,.07), i*110));
-  const t0=ds.length*110+500;
-  later(()=>tone([440,480],1.4,{gain:.11}), t0);
-  later(()=>tone([440,480],1.4,{gain:.11}), t0+3000);
-  later(connectCall, t0+4900);
+  realDial(clean);                       // a real call: hand the number to the phone's dialler
+  later(()=>{ if (S.mode==='calling') endCall(true), renderLCD(); }, 60000);
 }
+// Browsers cannot place a call by themselves. A tel: link opens the phone's own dialler (or the
+// calling app on a computer) with the number ready, and the call itself is made there.
+function realDial(num){
+  try{
+    const a=document.createElement('a');
+    a.href='tel:'+num.replace(/#/g,'%23').replace(/\*/g,'%2A');
+    a.style.display='none'; document.body.appendChild(a); a.click(); a.remove();
+  }catch(e){}
+}
+let leftForCall=false;
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden){ if (S.mode==='calling') leftForCall=true; }
+  else if (leftForCall){ if (S.mode==='calling'||S.mode==='connected') endCall(); leftForCall=false; }
+});
 function connectCall(){
   S.mode='connected'; S.callStart=Date.now(); S.hold=false;
   click(1.4); tone([1000],.06,{gain:.1});
@@ -876,7 +920,7 @@ function endCall(silent){
   if (!silent){
     tone([480],.14); tone([390],.14,{delay:.18}); tone([300],.22,{delay:.36});
     renderLCD();
-    toast(was==='connected' ? 'CALL ENDED '+mmss(S.lastCallSecs) : 'CALL CANCELLED', 2200);
+    toast(was==='connected' ? 'CALL ENDED '+mmss(S.lastCallSecs) : (leftForCall ? 'CALL ENDED' : 'CALL CANCELLED'), 2200);
   }
 }
 function startSOS(){
@@ -915,7 +959,7 @@ KEYS.forEach(([k])=>{
 mkHit('call','call','Call',{
   down(){ if(!S.on) return; click(1); haptic(12); keyFlash(); },
   tap(){ if(!S.on) return;
-    if (S.mode==='sos'){ errBeep(); return; }
+    if (S.mode==='sos'){ sirenStop(); S.mode='idle'; S.raw='112'; S.loaded=true; startCall(); return; }
     if (S.mode==='idle') startCall(); else { tone([700],.06,{gain:.1}); toast('CALL IN PROGRESS',1200); } }
 });
 mkHit('end','end','End',{
@@ -935,7 +979,8 @@ function nudgeVol(dir){
 }
 mkHit('up','arrow','Up',{
   down(){ if(!S.on) return; click(1); haptic(8); },
-  tap(){ if(!S.on) return; if (S.mode==='idle') loadContact(S.idx-1); else if (S.mode!=='sos') nudgeVol(1); }
+  tap(){ if(!S.on) return; if (S.mode==='idle'){ if (!MY.length) pickContacts(); else loadContact(S.idx-1); } else if (S.mode!=='sos') nudgeVol(1); },
+  hold(){ if(!S.on) return; if (S.mode==='idle') pickContacts(); }
 });
 mkHit('mid','arrow','Redial or hold',{
   down(){ if(!S.on) return; click(1); haptic(8); },
@@ -947,7 +992,8 @@ mkHit('mid','arrow','Redial or hold',{
 });
 mkHit('down','arrow','Down',{
   down(){ if(!S.on) return; click(1); haptic(8); },
-  tap(){ if(!S.on) return; if (S.mode==='idle') loadContact(S.idx+1); else if (S.mode!=='sos') nudgeVol(-1); }
+  tap(){ if(!S.on) return; if (S.mode==='idle'){ if (!MY.length) pickContacts(); else loadContact(S.idx+1); } else if (S.mode!=='sos') nudgeVol(-1); },
+  hold(){ if(!S.on) return; if (S.mode==='idle') saveNumber(); }
 });
 
 // red SOS (latching)
