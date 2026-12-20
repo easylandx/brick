@@ -1154,8 +1154,8 @@ function inviteWhatsApp(){
     location.href = 'intent://send/?text='+q+'#Intent;scheme=whatsapp;package=com.whatsapp;S.browser_fallback_url='+encodeURIComponent(web)+';end';
   } else if (ios){        // iOS universal link: hands straight to the app, without the "Open in WhatsApp?" prompt of custom schemes
     location.href = web;
-  } else {                // computer: WhatsApp Web / Desktop
-    window.open(web, '_blank', 'noopener');
+  } else {                // computer: straight into WhatsApp Web (no wa.me landing page)
+    window.open('https://web.whatsapp.com/send?text='+q, '_blank', 'noopener');
   }
 }
 // green power
