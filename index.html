@@ -419,13 +419,20 @@ kbd{font:12px ui-monospace,Menlo,Consolas,monospace;background:var(--kbg);border
           <option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option>
           <option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option>
           <option value="900">15 minutes</option><option value="1800">30 minutes</option><option value="3600">1 hour</option>
+          <option value="r60-300">Random: 1 to 5 minutes</option><option value="r600-1800">Random: 10 to 30 minutes</option><option value="r1800-3600">Random: 30 to 60 minutes</option>
         </select></label>
+      </div>
+      <div class="trow">
+        <label class="col">Language<select id="fkLang"><option value="en">English</option><option value="es">Español</option></select></label>
+        <label class="col">Voice<select id="fkGender"><option value="any">Any voice</option><option value="female">Female</option><option value="male">Male</option></select></label>
+        <label class="col">Voice type<select id="fkVoice"></select></label>
       </div>
       <label><input type="checkbox" id="fkSpeak"> Caller speaks when I answer</label>
       <div class="trow" style="margin-top:8px"><select id="fkSay" aria-label="Choose what the caller says" style="flex:1;min-width:150px"></select></div>
       <div class="trow"><input type="text" id="fkLine" maxlength="500" aria-label="What the caller says" autocomplete="off"></div>
+      <label style="margin-top:6px"><input type="checkbox" id="fkShake"> Shake the phone to start a fake call right now</label>
       <div class="trow"><button type="button" id="fkGo">Start fake call</button><button type="button" id="fkCancel" hidden>Cancel</button><span id="fkStat"></span></div>
-      <p class="tnote">Keep this page open with the screen on: it asks your phone to stay awake, but a locked phone can't ring. From the keypad: <kbd>*55*30#</kbd> + CALL rings in 30 seconds, <kbd>*66#</kbd> + CALL cancels. Answer with CALL or the green button, decline with END.</p>
+      <p class="tnote">Keep this page open with the screen on: it asks your phone to stay awake, but a locked phone can't ring. From the keypad: <kbd>*55*30#</kbd> + CALL rings in 30 seconds, <kbd>*66#</kbd> + CALL cancels. <kbd>*77#</kbd> + CALL rings right now. The caller says up to three short parts with pauses, like a real conversation. Answer with CALL or the green button, decline with END. For shaking on iPhone, allow motion access when asked.</p>
     </div>
   </section>
   <section class="legend" aria-label="Controls">
@@ -1078,11 +1085,16 @@ const prefGet=(k,d)=>{ try{ const v=localStorage.getItem(k); return v==null?d:v;
 const prefSet=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
 S.ring = tuneById(prefGet('brick-ring','classic')).id;
 S.model = 'brick'; S.callName = null; S.fakeAt = 0;
-S.fake = {name:'MOM', secs:30, speak:false, line:"Hi, it's me. I was just sitting here thinking of you and it made me smile, so I wanted to call and hear your voice. I hope your day is going wonderfully, and I can't wait to catch up with you properly very soon."};
+S.fake = {name:'MOM', secs:30, rnd:'', lang:'en', gender:'any', vname:'', shake:false, speak:false, line:"Hi, it's me. I was just sitting here thinking of you and it made me smile, so I wanted to call and hear your voice. I hope your day is going wonderfully, and I can't wait to catch up with you properly very soon."};
 try{ const f=JSON.parse(prefGet('brick-fake','{}')); if (f && typeof f==='object'){
   if (typeof f.name==='string') S.fake.name=f.name.slice(0,22);
   if (+f.secs>0) S.fake.secs=+f.secs;
   S.fake.speak=!!f.speak;
+  if (f.lang==='es'||f.lang==='en') S.fake.lang=f.lang;
+  if (['any','female','male'].includes(f.gender)) S.fake.gender=f.gender;
+  if (typeof f.vname==='string') S.fake.vname=f.vname.slice(0,80);
+  if (typeof f.rnd==='string' && /^r\d+-\d+$/.test(f.rnd)) S.fake.rnd=f.rnd;
+  S.fake.shake=!!f.shake;
   if (typeof f.line==='string') S.fake.line=f.line.slice(0,500);
 }}catch(e){}
 const saveFake=()=>prefSet('brick-fake', JSON.stringify(S.fake));
@@ -1156,9 +1168,9 @@ async function holdScreen(){ try{ if ('wakeLock' in navigator && !wl){ wl=await 
 function freeScreen(){ try{ wl && wl.release(); }catch(e){} wl=null; }
 document.addEventListener('visibilitychange',()=>{ if (document.visibilityState==='visible' && S.fakeAt) holdScreen(); });
 
-function fakeSet(secs){
+function fakeSet(secs,hide){
   const a=audio(); if (a.state==='suspended') a.resume();
-  S.fakeAt=Date.now()+secs*1000; holdScreen(); renderFakeUI();
+  S.fakeAt=Date.now()+secs*1000; S.fakeHide=!!hide; holdScreen(); renderFakeUI();
 }
 function fakeCancel(quiet){
   if (!S.fakeAt) return false;
@@ -1171,7 +1183,7 @@ function renderFakeUI(){
   if (!st) return;
   if (S.fakeAt){
     const left=Math.max(0,Math.ceil((S.fakeAt-Date.now())/1000));
-    st.textContent='Ringing in '+mmss(left);
+    st.textContent=S.fakeHide?'Ringing at a random time':'Ringing in '+mmss(left);
   } else st.textContent='';
   cn.hidden=!S.fakeAt; go.textContent=S.fakeAt?'Restart':'Start fake call';
 }
@@ -1197,9 +1209,40 @@ function ringEnd(msg){
 function answerFake(){
   ringStop(); S.mode='connected'; S.callStart=Date.now(); S.hold=false;
   click(1.4); tone([1000],.06,{gain:.1}); renderLCD();
-  if (S.fake.speak && S.fake.line && 'speechSynthesis' in window){
-    later(()=>{ try{ const u=new SpeechSynthesisUtterance(S.fake.line); u.lang=navigator.language||'en-US'; u.volume=Math.min(1,Math.max(.1,vol()*1.2)); speechSynthesis.speak(u); }catch(e){} },900);
-  }
+  if (S.fake.speak && S.fake.line && 'speechSynthesis' in window) later(()=>speakParts(fakeParts(S.fake.line),0),900);
+}
+// split a message into up to three parts (by "|" or by sentences) so the caller can pause between them
+function fakeParts(t){
+  if (t.includes('|')) return t.split('|').map(x=>x.trim()).filter(Boolean).slice(0,3);
+  const sn=(t.match(/[^.!?¡¿]+[.!?]+|[^.!?]+$/g)||[t]).map(x=>x.trim()).filter(Boolean);
+  if (sn.length<=3) return sn;
+  const n=sn.length, c1=Math.ceil(n/3), c2=Math.ceil((n-c1)/2);
+  return [sn.slice(0,c1).join(' '), sn.slice(c1,c1+c2).join(' '), sn.slice(c1+c2).join(' ')];
+}
+const FEM=/female|woman|femenin|samantha|karen|moira|tessa|zira|susan|helena|monica|m[oó]nica|paulina|sabina|luc[ií]a|elena|laura|victoria|fiona|allison|ava|serena|sara|natalia|marisol|carmen|mia|helen|catherine|amelie|marie|alice|anna|sofia|google (espa|uk english female|us english)/i;
+const MAL=/\bmale\b|\bman\b|masculin|daniel|alex\b|fred|david|mark\b|diego|jorge|juan|pablo|carlos|enrique|thomas|oliver|george|ryan|rishi|guy\b|antonio|andr[eé]s|miguel|luca|paul|reed/i;
+function pickVoice(){
+  const F=S.fake, want=F.lang==='es'?'es':'en';
+  let list=[]; try{ list=speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith(want)); }catch(e){}
+  let v=null, pitch=1;
+  if (F.vname) v=list.find(x=>x.name===F.vname)||null;
+  if (!v && list.length){
+    if (F.gender==='female') v=list.find(x=>FEM.test(x.name));
+    else if (F.gender==='male') v=list.find(x=>MAL.test(x.name)&&!FEM.test(x.name));
+    if (!v){ v=list.find(x=>x.default)||list[0]; if (F.gender==='female') pitch=1.25; else if (F.gender==='male') pitch=.75; }
+  } else if (!v){ if (F.gender==='female') pitch=1.25; else if (F.gender==='male') pitch=.75; }
+  return {v,pitch,lang:want==='es'?'es-ES':'en-US'};
+}
+function speakParts(parts,i){
+  if (S.mode!=='connected' || i>=parts.length) return;
+  try{
+    const p=pickVoice(), u=new SpeechSynthesisUtterance(parts[i]);
+    if (p.v){ u.voice=p.v; u.lang=p.v.lang; } else u.lang=p.lang;
+    u.pitch=p.pitch; u.rate=.98; u.volume=Math.min(1,Math.max(.1,vol()*1.2));
+    let moved=false; const next=()=>{ if (moved) return; moved=true; if (i+1<parts.length) later(()=>speakParts(parts,i+1),2200+Math.random()*1800); };
+    u.onend=next; u.onerror=next;
+    speechSynthesis.speak(u);
+  }catch(e){}
 }
 setInterval(()=>{ if (S.fakeAt){ if (Date.now()>=S.fakeAt) fireFake(); else renderFakeUI(); } },250);
 
@@ -1210,6 +1253,9 @@ function runCode(raw){
     const i=(TUNES.findIndex(t=>t.id===S.ring)+1)%TUNES.length; S.ring=TUNES[i].id; prefSet('brick-ring',S.ring);
     S.raw=''; S.loaded=false; S.contact=null; renderLCD(); toast('RING: '+TUNES[i].name.toUpperCase(),1800);
     tuneCut(); schedulePass(TUNES[i]); previewT=setTimeout(tuneCut,3500); syncTools(); return true;
+  }
+  if (raw==='*77#'){
+    S.raw=''; S.loaded=false; S.contact=null; renderLCD(); later(fireFake,400); return true;
   }
   if (raw==='*66#'){
     S.raw=''; S.loaded=false; S.contact=null; renderLCD();
@@ -1234,9 +1280,12 @@ function refreshTools(){ syncTools(); }
   TUNES.forEach(t=>{ const o=document.createElement('option'); o.value=t.id; o.textContent=t.name; rs.appendChild(o); });
   rs.addEventListener('change',()=>{ S.ring=rs.value; prefSet('brick-ring',S.ring); const b=$('#ringPlay'); b.dataset.on=''; tuneCut(); previewTune(); });
   $('#ringPlay').addEventListener('click',previewTune);
-  const nm=$('#fkName'), dl=$('#fkDelay'), sp=$('#fkSpeak'), ln=$('#fkLine'), who=$('#fkWho'), say=$('#fkSay');
-  const WHO=['Mom','Dad','Wife','Husband','Girlfriend','Boyfriend','Sister','Brother','Grandma','Grandpa','Best friend','Work','Office','School','Babysitter','Neighbor','Delivery','Unknown','Cousin','Uncle','Aunt','Godmother','Old friend','Teammate','Favorite person'];
-  const SAY=[
+  const nm=$('#fkName'), dl=$('#fkDelay'), sp=$('#fkSpeak'), ln=$('#fkLine'), who=$('#fkWho'), say=$('#fkSay'), lang=$('#fkLang'), gen=$('#fkGender'), vo=$('#fkVoice'), shk=$('#fkShake');
+  const WHO={
+    en:['Mom','Dad','Wife','Husband','Girlfriend','Boyfriend','Sister','Brother','Grandma','Grandpa','Best friend','Work','Office','School','Babysitter','Neighbor','Delivery','Unknown','Cousin','Uncle','Aunt','Godmother','Old friend','Teammate','Favorite person'],
+    es:['Mamá','Papá','Esposa','Esposo','Novia','Novio','Hermana','Hermano','Abuela','Abuelo','Mejor amigo','Trabajo','Oficina','Colegio','Niñera','Vecino','Reparto','Desconocido','Primo','Tío','Tía','Madrina','Viejo amigo','Compañero','Persona favorita']};
+  const SAY={
+   en:[
     ["Thinking of you","Hi, it's me. I was just sitting here thinking of you and it made me smile, so I wanted to call and hear your voice. I hope your day is going wonderfully, and I can't wait to catch up with you properly very soon."],
     ["Good news","Hey, I have some really great news and I couldn't wait to share it with you. Everything is working out better than I ever hoped, and you are the first person I wanted to tell. Call me back when you have a minute and I'll tell you everything."],
     ["Miss you","Hi, I just wanted you to know how much I miss you. It feels like it has been far too long since we spent real time together. Let's plan something lovely very soon, because I would love to see you and give you a big hug."],
@@ -1252,21 +1301,79 @@ function refreshTools(){ syncTools(); }
     ["Happy birthday","Happy birthday! I hope your day is filled with joy, laughter, good food and all the people you love most. You deserve the very best today and every day, so enjoy every single minute, and don't forget to make a big wish."],
     ["Good luck","Hey, I'm calling to wish you the very best of luck today. You are so well prepared and so talented, and I know you are going to do wonderfully. Take a deep breath, believe in yourself, and remember that I am cheering for you."],
     ["Love you","Hi, I just wanted to call and say that I love you. You are one of the best things in my life, and I feel lucky to have you. Have a wonderful day, smile a lot, and know that I am always thinking of you."],
-    ["Just checking in","Hey, I'm just checking in to say hello and see how you are doing. I hope you are having a lovely day and taking a little time for yourself. Call me whenever you feel like chatting, I always enjoy hearing from you."]];
-  who.innerHTML='<option value="">Choose a caller…</option>'+WHO.map(n=>'<option>'+n+'</option>').join('');
-  say.innerHTML='<option value="">Choose what they say…</option>'+SAY.map((m,i)=>'<option value="'+i+'">'+m[0]+'</option>').join('');
+    ["Just checking in","Hey, I'm just checking in to say hello and see how you are doing. I hope you are having a lovely day and taking a little time for yourself. Call me whenever you feel like chatting, I always enjoy hearing from you."]],
+   es:[
+    ["Pensando en ti","Hola, soy yo. Estaba aquí sentado pensando en ti y me ha sacado una sonrisa, así que quería llamarte para oír tu voz. Espero que tu día esté siendo maravilloso, y tengo muchas ganas de ponernos al día muy pronto."],
+    ["Buenas noticias","Hola, tengo una noticia estupenda y no podía esperar para contártela. Todo está saliendo mejor de lo que había soñado, y tú eres la primera persona a la que quería decírselo. Llámame cuando tengas un minuto y te lo cuento todo."],
+    ["Te echo de menos","Hola, solo quería que supieras cuánto te echo de menos. Parece que ha pasado muchísimo tiempo desde que estuvimos juntos de verdad. Vamos a organizar algo bonito muy pronto, porque me encantaría verte y darte un gran abrazo."],
+    ["La cena está lista","Hola, la cena está lista y huele increíble. Hemos puesto la mesa, todos están de buen humor y te hemos guardado el mejor sitio. Ven cuando puedas, tenemos muchas ganas de verte."],
+    ["Una sorpresa","Hola, tengo una pequeña sorpresa esperándote y te prometo que te va a encantar. Llevo días con muchas ganas de que llegue este momento. Pásate cuando estés libre y te la enseño, te va a alegrar el día."],
+    ["Lo hiciste genial","Hola, solo quería decirte que has hecho un trabajo increíble. He visto lo mucho que te has esforzado y estoy muy orgulloso de ti. Tú también deberías estarlo, porque mereces todas las cosas buenas que están por venir."],
+    ["Vamos a celebrar","Hola, ¡vamos a celebrarlo esta noche! Hay tantas cosas por las que alegrarse, y creo que nos merecemos una velada preciosa. Yo llevo la tarta y la música, y tú solo trae tu sonrisa. Va a ser una noche maravillosa."],
+    ["Un café juntos","Hola, ¿estás libre para tomar un café esta semana? Invito yo, por supuesto. Me encantaría sentarme en un sitio acogedor, ponernos al día de todo y reírnos un rato. Dime el día y la hora y allí estaré."],
+    ["Gracias","Hola, solo quería darte las gracias por todo lo que haces. Siempre eres tan amable y atento, y haces la vida mejor a quienes te rodean. Te lo agradezco de corazón y espero que sepas lo mucho que significas para mí."],
+    ["Qué día tan bonito","Hola, hace un día precioso, con sol y una brisa suave. Sería una pena desperdiciarlo en casa. Vamos a dar un buen paseo juntos, quizá tomamos un helado, y disfrutamos del momento."],
+    ["Ven a visitarnos","Hola, nos encantaría que vinieras a casa este fin de semana. Cocinaremos algo delicioso, pondremos buena música y pasaremos un día tranquilo, sin prisas. Di que sí, por favor, nos haría muy felices a todos."],
+    ["Un paquete para ti","Hola, tengo un paquete precioso para ti y es una sorpresa muy bonita. Va de camino ahora mismo, así que atento a la puerta. Espero que te alegre el día tanto como a mí me ha gustado enviártelo."],
+    ["Feliz cumpleaños","¡Feliz cumpleaños! Espero que tu día esté lleno de alegría, risas, buena comida y de toda la gente que más quieres. Te mereces lo mejor hoy y todos los días, así que disfruta cada minuto y no olvides pedir un gran deseo."],
+    ["Mucha suerte","Hola, te llamo para desearte muchísima suerte hoy. Estás muy preparado y tienes mucho talento, y sé que lo vas a hacer de maravilla. Respira hondo, cree en ti, y recuerda que estoy animándote."],
+    ["Te quiero","Hola, solo quería llamarte para decirte que te quiero. Eres una de las mejores cosas de mi vida y me siento afortunado de tenerte. Que tengas un día maravilloso, sonríe mucho y recuerda que siempre pienso en ti."],
+    ["Solo para saludar","Hola, te llamo solo para saludarte y saber cómo estás. Espero que estés pasando un día estupendo y que te hayas regalado un ratito para ti. Llámame cuando te apetezca charlar, siempre me encanta oírte."]]};
+  const L=()=>S.fake.lang==='es'?'es':'en';
+  const fillLists=()=>{
+    who.innerHTML='<option value="">'+(L()==='es'?'Elige quién llama…':'Choose a caller…')+'</option>'+WHO[L()].map(n=>'<option>'+n+'</option>').join('');
+    say.innerHTML='<option value="">'+(L()==='es'?'Elige qué dice…':'Choose what they say…')+'</option>'+SAY[L()].map((m,i)=>'<option value="'+i+'">'+m[0]+'</option>').join('');
+  };
+  const fillVoices=()=>{
+    let vs=[]; try{ vs=speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith(L())); }catch(e){}
+    vo.innerHTML='<option value="">Auto</option>'+vs.map(v=>'<option value="'+esc(v.name)+'">'+esc(v.name)+'</option>').join('');
+    vo.value=vs.some(v=>v.name===S.fake.vname)?S.fake.vname:'';
+  };
+  fillLists(); fillVoices();
+  try{ speechSynthesis.addEventListener('voiceschanged',fillVoices); }catch(e){}
   who.addEventListener('change',()=>{ if (who.value){ nm.value=who.value; keep(); } });
-  say.addEventListener('change',()=>{ if (say.value!==''){ ln.value=SAY[+say.value][1]; sp.checked=true; keep(); say.value=''; } });
-  nm.value=S.fake.name; dl.value=String(S.fake.secs); if (dl.value!==String(S.fake.secs)) dl.value='30';
+  say.addEventListener('change',()=>{ if (say.value!==''){ ln.value=SAY[L()][+say.value][1]; sp.checked=true; keep(); say.value=''; } });
+  lang.addEventListener('change',()=>{
+    const old=L()==='es'?'en':'es', neu=lang.value;      // swap the name and line to the same item in the new language
+    const wi=WHO[old].findIndex(n=>n.toLowerCase()===nm.value.trim().toLowerCase()); if (wi>=0) nm.value=WHO[neu][wi];
+    const si=SAY[old].findIndex(m=>m[1]===ln.value); if (si>=0) ln.value=SAY[neu][si][1];
+    S.fake.lang=neu; S.fake.vname=''; fillLists(); fillVoices(); keep();
+  });
+  gen.addEventListener('change',()=>{ vo.value=''; keep(); });
+  vo.addEventListener('change',()=>keep());
+  nm.value=S.fake.name; lang.value=S.fake.lang; gen.value=S.fake.gender; shk.checked=S.fake.shake;
+  dl.value=S.fake.rnd||String(S.fake.secs); if (dl.value!==(S.fake.rnd||String(S.fake.secs))) dl.value='30';
   sp.checked=S.fake.speak; ln.value=S.fake.line; ln.disabled=!sp.checked;
   const fill=()=>{ const d=$('#fkNames'); d.innerHTML=''; MY.slice(0,60).forEach(c=>{ const o=document.createElement('option'); o.value=c.n; d.appendChild(o); }); };
   fill();
-  const keep=()=>{ S.fake.name=nm.value.trim().slice(0,22); S.fake.secs=+dl.value||30; S.fake.speak=sp.checked; S.fake.line=ln.value.trim().slice(0,500); ln.disabled=!sp.checked; saveFake(); };
+  const keep=()=>{ S.fake.name=nm.value.trim().slice(0,22); S.fake.rnd=dl.value[0]==='r'?dl.value:''; if (!S.fake.rnd) S.fake.secs=+dl.value||30; S.fake.lang=lang.value; S.fake.gender=gen.value; S.fake.vname=vo.value; S.fake.shake=shk.checked; S.fake.speak=sp.checked; S.fake.line=ln.value.trim().slice(0,500); ln.disabled=!sp.checked; saveFake(); };
   [nm,dl,sp,ln].forEach(x=>x.addEventListener('input',keep)); dl.addEventListener('change',keep); sp.addEventListener('change',keep);
-  $('#fkGo').addEventListener('click',()=>{ keep(); if (!S.fake.name){ nm.focus(); return; } fakeSet(S.fake.secs); });
+  shk.addEventListener('change',()=>{ keep(); if (shk.checked) shakeArm(true); });
+  $('#fkGo').addEventListener('click',()=>{ keep(); if (!S.fake.name){ nm.focus(); return; } if (S.fake.rnd){ const [lo,hi]=S.fake.rnd.slice(1).split('-').map(Number); fakeSet(lo+Math.floor(Math.random()*(hi-lo+1)),true); } else fakeSet(S.fake.secs); });
   $('#fkCancel').addEventListener('click',()=>fakeCancel());
   syncTools(); renderFakeUI();
 })();
+
+/* ================= shake to ring ================= */
+let shakeOK=false, lastShake=0, shakeHits=0, lastMag=null;
+function shakeArm(ask){
+  const D=window.DeviceMotionEvent; if (!D) return;
+  const go=()=>{ if (!shakeOK){ shakeOK=true; addEventListener('devicemotion',onMotion); } };
+  if (typeof D.requestPermission==='function'){ if (ask) D.requestPermission().then(r=>{ if (r==='granted') go(); }).catch(()=>{}); }
+  else go();
+}
+function onMotion(e){
+  if (!S.fake.shake) return;
+  const a=e.accelerationIncludingGravity; if (!a) return;
+  const m=Math.hypot(a.x||0,a.y||0,a.z||0), now=Date.now();
+  if (lastMag!=null && Math.abs(m-lastMag)>14){
+    if (now-lastShake>1000) shakeHits=0;
+    lastShake=now; shakeHits++;
+    if (shakeHits>=3 && S.mode==='idle'){ shakeHits=0; lastShake=0; fireFake(); }
+  }
+  lastMag=m;
+}
+if (S.fake.shake){ shakeArm(false); addEventListener('click',()=>{ if (S.fake.shake) shakeArm(true); },{once:true}); }
 
 /* ================= power ================= */
 function powerOff(){
