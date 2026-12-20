@@ -1428,7 +1428,7 @@ async function locate(){
     startWatch();
   }catch(e){}
   if (!ok) ok=await ipLocate();
-  if (!ok){ applyLoc(40.6,-3.7068,'Tres Cantos','Spain'); S.fallback=true; }
+  if (!ok){ applyLoc(40.6,-3.7068,'EasyLandX',''); S.fallback=true; }
   S.searching=false;
   fetchWeather();
 }
